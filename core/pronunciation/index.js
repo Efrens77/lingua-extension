@@ -14,14 +14,14 @@ async function lookup({ word, sourceLanguage }) {
     definition = await lookupDefinition({ word, sourceLanguage });
   } catch (error) {
     // Audio can still be useful when the dictionary's phonetic lookup fails.
-    console.warn("[Lingua] pronunciation phonetic lookup failed:", error);
+    console.warn("[PolyLingo] pronunciation phonetic lookup failed:", error);
   }
   let audio = null;
   try {
     audio = await wiktionary.lookupAudio({ word, sourceLanguage });
   } catch (error) {
     if (error?.rateLimited) throw error;
-    console.warn("[Lingua] Wiktionary audio lookup failed:", error);
+    console.warn("[PolyLingo] Wiktionary audio lookup failed:", error);
   }
   return {
     word,

@@ -1,4 +1,4 @@
-// Lingua content script. Runs in every page.
+// PolyLingo content script. Runs in every page.
 //  1. Reports the user's highlighted text to the side panel.
 //  2. Returns the page's readable text when the side panel asks for it.
 //
@@ -386,7 +386,7 @@
     for (const item of translations || []) {
       const entry = pageSegments.get(String(item?.id));
       if (!entry?.node?.isConnected || typeof item?.text !== "string") continue;
-      // Do not overwrite a text node changed by the page while Lingua was translating.
+      // Do not overwrite a text node changed by the page while PolyLingo was translating.
       if (entry.node.nodeValue !== entry.original) continue;
       const matchedCase = matchInitialCapitalization(item.text, entry.source);
       entry.translated = preserveSegmentWhitespace(matchedCase, entry.source) + entry.original.slice(entry.source.length);

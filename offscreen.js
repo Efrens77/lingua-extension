@@ -179,7 +179,7 @@ function matchesNarration(command) {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "lingua/chrome-translate") {
     translateWithChrome({ ...message.request, allowDownload: false }).then(sendResponse, (err) => {
-      console.error("[Lingua] offscreen Chrome translation failed:", err);
+      console.error("[PolyLingo] offscreen Chrome translation failed:", err);
       sendResponse({ ok: false, reason: "unavailable" });
     });
     return true;
@@ -196,7 +196,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       else if (command.action === "state") emit();
       sendResponse({ ...result, state: snapshot() });
     })().catch((error) => {
-      console.error("[Lingua] read-aloud command failed:", error);
+      console.error("[PolyLingo] read-aloud command failed:", error);
       sendResponse({ ok: false, reason: "unavailable", state: snapshot() });
     });
     return true;

@@ -1,3 +1,10 @@
+# PolyLingo v0.5.0 (Alpha)
+
+## Updated in 0.5.0
+
+- Renamed the extension from **Lingua** to **PolyLingo** across the extension interface and documentation.
+- Replaced the extension icon with the new friendly speech-globe icon in all required Chrome sizes.
+
 # Lingua v0.4.1 (Alpha)
 
 ## Updated in 0.4.1

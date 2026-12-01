@@ -14,7 +14,7 @@ const MAX_RECENT = 5;
 const TYPING_DELAY_MS = 600;
 
 const HINTS = {
-  page: "Lingua detects the page language and translates readable text in place. Switch back to Original text at any time.",
+  page: "PolyLingo detects the page language and translates readable text in place. Switch back to Original text at any time.",
   phrase: "Highlight text on the page or type it below. Short passages work best here.",
 };
 
@@ -22,7 +22,7 @@ const PAGE_PROBLEMS = {
   restricted:
     "Chrome doesn't let extensions read this kind of page (chrome:// pages, the Web Store). Open a regular website, or switch to Phrase and type your text.",
   unreachable:
-    "Lingua couldn't read this page. Try reloading the tab. PDFs opened in Chrome's built-in viewer can't be read yet.",
+    "PolyLingo couldn't read this page. Try reloading the tab. PDFs opened in Chrome's built-in viewer can't be read yet.",
   empty: "This page doesn't have any readable text.",
 };
 
@@ -478,7 +478,7 @@ export default {
         if (started?.ok) setPageProgress();
         else if (started?.reason !== "cancelled") showPageMessage(t("readAloudUnavailable"));
       } catch (error) {
-        console.error("[Lingua] page read-aloud failed:", error);
+        console.error("[PolyLingo] page read-aloud failed:", error);
         showPageMessage(t("readAloudUnavailable"));
       }
     }
@@ -584,7 +584,7 @@ export default {
         state.lastKey = "";
         state.resultProvider = "";
         const offline = navigator.onLine === false;
-        console.error("[Lingua] phrase translation failed:", err);
+        console.error("[PolyLingo] phrase translation failed:", err);
         setResult("error", offline ? "You're offline." : t("unavailable"));
       }
     }
@@ -613,7 +613,7 @@ export default {
         setPageProgress();
       } catch (err) {
         setPageProgress(0, navigator.onLine === false ? "You're offline." : t("unavailable"));
-        console.error("[Lingua] page translation failed:", err);
+        console.error("[PolyLingo] page translation failed:", err);
       }
     }
 
@@ -658,8 +658,8 @@ export default {
             runPageTranslation();
             return;
           }
-          console.error("[Lingua] page restore failed:", res?.error || res?.reason);
-          showPageMessage("Lingua couldn't restore this page. Try reloading it.");
+          console.error("[PolyLingo] page restore failed:", res?.error || res?.reason);
+          showPageMessage("PolyLingo couldn't restore this page. Try reloading it.");
           return;
         }
         state.pageState = view === "translated" ? res.state : null;
@@ -668,8 +668,8 @@ export default {
         setPageProgress();
       } catch (err) {
         if (token !== state.pageViewToken) return;
-        console.error("[Lingua] page restore failed:", err);
-        showPageMessage("Lingua couldn't restore this page. Try reloading it.");
+        console.error("[PolyLingo] page restore failed:", err);
+        showPageMessage("PolyLingo couldn't restore this page. Try reloading it.");
       }
     }
 
@@ -718,8 +718,8 @@ export default {
         // A newly active page always waits for an explicit Translated text click.
       } catch (err) {
         if (token !== importToken || state.mode !== "page") return;
-        console.error("[Lingua] couldn't read page translation state:", err);
-        showPageMessage("Lingua couldn't read this page. Try reloading it.");
+        console.error("[PolyLingo] couldn't read page translation state:", err);
+        showPageMessage("PolyLingo couldn't read this page. Try reloading it.");
       }
     }
 
@@ -819,7 +819,7 @@ export default {
           setReadState(response.state, { allowRewind: true });
         }
       } catch (error) {
-        console.error("[Lingua] read-aloud seek failed:", error);
+        console.error("[PolyLingo] read-aloud seek failed:", error);
       } finally {
         if (commandToken === state.readCommandToken) {
           state.sliderPhase = "none";
@@ -929,7 +929,7 @@ export default {
     });
     // Learn-side removals share the same persistent envelope. Re-check the
     // currently displayed Phrase result so its Save/Unsave control cannot stay
-    // stale after a folder or entry is removed elsewhere in Lingua.
+    // stale after a folder or entry is removed elsewhere in PolyLingo.
     if (globalThis.chrome?.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== "local" || !changes["learn.state"] || state.mode !== "phrase") return;

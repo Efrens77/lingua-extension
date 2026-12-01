@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Lingua",
-  "version": "0.4.1",
+  "name": "PolyLingo",
+  "version": "0.5.0",
   "description": "Translate pages and phrases, define or pronounce a selected word, in a side panel that stays open while you browse.",
   "permissions": ["sidePanel", "storage", "scripting", "offscreen", "tts"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": {
-    "default_title": "Open Lingua",
+    "default_title": "Open PolyLingo",
     "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" }
   },
   "side_panel": { "default_path": "sidepanel/index.html" },
