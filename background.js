@@ -1,4 +1,4 @@
-// Lingua service worker: opens the side panel and owns persistent Full Page state.
+// PolyLingo service worker: opens the side panel and owns persistent Full Page state.
 import { translate } from "./core/translation/index.js";
 import { LIMITS } from "./core/config.js";
 import { MSG } from "./core/messages.js";
@@ -251,7 +251,7 @@ function handlePhraseAudioCommand(command = {}) {
 function enableSidePanelOnActionClick() {
   chrome.sidePanel
     .setPanelBehavior({ openPanelOnActionClick: true })
-    .catch((err) => console.error("[Lingua] setPanelBehavior failed:", err));
+    .catch((err) => console.error("[PolyLingo] setPanelBehavior failed:", err));
 }
 
 async function getStates() {
@@ -306,7 +306,7 @@ async function translateWithChromeDocument(request) {
     await ensureOffscreenDocument();
     return await chrome.runtime.sendMessage({ type: "lingua/chrome-translate", request });
   } catch (err) {
-    console.warn("[Lingua] Chrome document translation unavailable:", err);
+    console.warn("[PolyLingo] Chrome document translation unavailable:", err);
     return { ok: false, reason: "unavailable" };
   }
 }
@@ -419,7 +419,7 @@ async function translatePage(tabId, to) {
       );
       if (runs.get(tabId) !== controller) throw new DOMException("Aborted", "AbortError");
       const applied = await sendToTab(tab, { type: MSG.APPLY_PAGE_TRANSLATION, translations });
-      if (!applied?.ok) throw new Error("Lingua couldn't update this page");
+      if (!applied?.ok) throw new Error("PolyLingo couldn't update this page");
       if (applied.connected === 0 && translations.length && attempt === 0) continue;
       if (applied.connected === 0 && translations.length) throw new Error("This page changed while it was being translated");
       const state = { url: tab.url, to, view: "translated", detectedFrom };
@@ -457,7 +457,7 @@ async function restorePage(tabId) {
   } catch (error) {
     // Closing a tab while the side panel is changing tabs can leave a queued
     // restore request behind. There is nothing left to restore, so simply
-    // discard Lingua's state instead of reporting a misleading error.
+    // discard PolyLingo's state instead of reporting a misleading error.
     if (!isMissingTabError(error)) throw error;
     runs.delete(tabId);
     pageViewCache.delete(tabId);
@@ -511,7 +511,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return;
     }
     translatePage(msg.tabId, msg.to).then(sendResponse, (err) => {
-      console.error("[Lingua] page translation failed:", err);
+      console.error("[PolyLingo] page translation failed:", err);
       sendResponse({ ok: false, error: err.message, rateLimited: Boolean(err.rateLimited) });
     });
     return true;
@@ -522,7 +522,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return;
     }
     restorePage(msg.tabId).then(sendResponse, (err) => {
-      console.error("[Lingua] page restore failed:", err);
+      console.error("[PolyLingo] page restore failed:", err);
       sendResponse({ ok: false, error: err.message });
     });
     return true;
@@ -533,7 +533,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return;
     }
     setPageView(msg.tabId, msg.view).then(sendResponse, (err) => {
-      console.error("[Lingua] page view switch failed:", err);
+      console.error("[PolyLingo] page view switch failed:", err);
       sendResponse({ ok: false, error: err.message });
     });
     return true;
@@ -541,7 +541,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === MSG.SHOW_CACHED_PAGE) {
     if (!Number.isInteger(msg.tabId)) { sendResponse({ ok: false, cached: false, reason: "restricted" }); return; }
     showCachedPage(msg.tabId, msg.to).then(sendResponse, (err) => {
-      console.error("[Lingua] cached page view failed:", err);
+      console.error("[PolyLingo] cached page view failed:", err);
       sendResponse({ ok: false, cached: false, error: err.message });
     });
     return true;
@@ -554,7 +554,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     getState(msg.tabId).then(
       (state) => sendResponse({ ok: true, state }),
       (err) => {
-        console.error("[Lingua] page state lookup failed:", err);
+        console.error("[PolyLingo] page state lookup failed:", err);
         sendResponse({ ok: false, error: err.message });
       }
     );
@@ -562,14 +562,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg?.type === MSG.READ_ALOUD_COMMAND) {
     readAloudCommand(msg.command).then(sendResponse, (err) => {
-      console.error("[Lingua] read-aloud command failed:", err);
+      console.error("[PolyLingo] read-aloud command failed:", err);
       sendResponse({ ok: false, error: err.message });
     });
     return true;
   }
   if (msg?.type === MSG.PHRASE_AUDIO_COMMAND) {
     try { sendResponse(handlePhraseAudioCommand(msg.command)); }
-    catch (err) { console.error("[Lingua] phrase audio failed:", err); sendResponse({ ok: false, reason: "unavailable" }); }
+    catch (err) { console.error("[PolyLingo] phrase audio failed:", err); sendResponse({ ok: false, reason: "unavailable" }); }
   }
 });
 
@@ -578,7 +578,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   readAloudCommand({ action: "reset", tabId }).catch(() => {});
   // A reload or navigation starts a new document. Keep target-language preference
   // in the side panel, but never carry translated-page or narration state over.
-  clearState(tabId).catch((err) => console.error("[Lingua] couldn't clear page state on navigation:", err));
+  clearState(tabId).catch((err) => console.error("[PolyLingo] couldn't clear page state on navigation:", err));
   pageViewCache.delete(tabId);
 });
 

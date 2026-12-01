@@ -60,7 +60,7 @@ export async function prepareChromeTranslator({ from, to, onProgress } = {}) {
     }
     return { ok: true, status: availability };
   } catch (error) {
-    console.warn("[Lingua] Chrome Translator download failed:", error);
+    console.warn("[PolyLingo] Chrome Translator download failed:", error);
     return { ok: false, reason: "unavailable" };
   }
 }
@@ -92,7 +92,7 @@ export async function detectLanguageDetails(text, { allowDownload = false, onDow
     const code = normalizeLanguage(best?.detectedLanguage);
     return code ? { code, confidence: Number(best?.confidence) || 0 } : null;
   } catch (err) {
-    console.warn("[Lingua] Chrome language detection unavailable:", err);
+    console.warn("[PolyLingo] Chrome language detection unavailable:", err);
     return null;
   }
 }
@@ -139,7 +139,7 @@ export async function translateWithChrome({ text, from, to, allowDownload = fals
     const translator = await translators.get(key);
     return { ok: true, text: await translator.translate(text), detectedFrom, provider: "chrome" };
   } catch (err) {
-    console.warn("[Lingua] Chrome Translator unavailable for this pair:", err);
+    console.warn("[PolyLingo] Chrome Translator unavailable for this pair:", err);
     return { ok: false, reason: "unsupported" };
   }
 }

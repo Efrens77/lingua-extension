@@ -1,22 +1,22 @@
-# Lingua (Chrome extension)
+# PolyLingo (Chrome extension)
 
 Translate the page you're reading, translate a highlighted phrase, or look up one selected word in a side panel that stays open while you browse.
 
-Status: **Alpha v0.4**. Translate, Define, and Learn are available. See [RELEASE_NOTES.md](RELEASE_NOTES.md) for install and usage instructions.
+Status: **Alpha v0.5.0**. Translate, Define, and Learn are available. See [RELEASE_NOTES.md](RELEASE_NOTES.md) for install and usage instructions.
 
-Read Lingua's [Privacy Policy](privacy-policy.html).
+Read PolyLingo's [Privacy Policy](privacy-policy.html).
 
 ## Run it locally
 
 1. `chrome://extensions` → turn on **Developer mode**
 2. **Load unpacked** → select this folder
-3. After editing code, click the reload icon on the Lingua card. Close and reopen the side panel to see UI changes.
+3. After editing code, click the reload icon on the PolyLingo card. Close and reopen the side panel to see UI changes.
 
 No build step, no dependencies. Plain JavaScript (ES modules), HTML, and CSS.
 
 ## Definition coverage
 
-English definitions generally have the strongest coverage because Lingua can use a structured English dictionary source. Definitions for non-English words depend on the available source-language dictionary content and translation support, so they may be shorter, less detailed, or less precise. Always verify important meanings with a trusted dictionary for the relevant language.
+English definitions generally have the strongest coverage because PolyLingo can use a structured English dictionary source. Definitions for non-English words depend on the available source-language dictionary content and translation support, so they may be shorter, less detailed, or less precise. Always verify important meanings with a trusted dictionary for the relevant language.
 
 ## How it's organized
 

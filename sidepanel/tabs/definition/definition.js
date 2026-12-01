@@ -78,7 +78,7 @@ export default {
     const persist = () => storage.set(SESSION_KEY, {
       word: state.word, pageLang: state.pageLang, sourceLanguage: state.sourceLanguage,
       result: state.result, manual: state.manual, message: state.message,
-    }).catch((error) => console.error("[Lingua] couldn't save Define state:", error));
+    }).catch((error) => console.error("[PolyLingo] couldn't save Define state:", error));
 
     function hasVocabularyCandidate(result = state.result) {
       return Boolean(result && String(result.word || "").trim() && String(result.sourceLanguage || "").trim()
@@ -536,14 +536,14 @@ export default {
           result.pronunciation = pronunciationResult;
           if (!result.phonetic && pronunciationResult.phonetic) result.phonetic = pronunciationResult.phonetic;
           renderResult(result);
-        }).catch((error) => console.error("[Lingua] pronunciation lookup failed:", error)).finally(() => {
+        }).catch((error) => console.error("[PolyLingo] pronunciation lookup failed:", error)).finally(() => {
           if (request !== state.request || state.result !== result) return;
           state.definitionReady = true;
           renderResult(result);
         });
       } catch (error) {
         if (request !== state.request) return;
-        console.error("[Lingua] definition lookup failed:", error);
+        console.error("[PolyLingo] definition lookup failed:", error);
         showMessage(error?.rateLimited ? t("definitionRateLimit") : t("definitionUnavailable"));
       }
     }
@@ -593,7 +593,7 @@ export default {
           if (request !== state.request || !state.result) return;
           renderResult(state.result);
         })
-        .catch((error) => console.error("[Lingua] couldn't localize saved definition:", error));
+        .catch((error) => console.error("[PolyLingo] couldn't localize saved definition:", error));
       requestAnimationFrame(() => { el.heading.tabIndex = -1; el.heading.focus(); });
     }
 
