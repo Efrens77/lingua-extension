@@ -112,7 +112,7 @@ function applyShellStrings() {
   document.getElementById("feedback-link").textContent = t("feedback");
   languageSelect.replaceChildren(...INTERFACE_LANGUAGES.map(([code, name]) => {
     const option = document.createElement("option"); option.value = code;
-    option.textContent = code === "auto" ? t("auto") : name; return option;
+    option.textContent = code === "auto" ? t("auto") : ctx.i18n.languageName(code, name); return option;
   }));
   languageSelect.value = ctx.i18n.locale;
   applyTheme(document.documentElement.dataset.theme || "light");

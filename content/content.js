@@ -18,6 +18,7 @@
     RESTORE_PAGE_TEXT: "lingua/restore-page-text",
     SET_PAGE_TEXT_VIEW: "lingua/set-page-text-view",
     SHOW_CACHED_PAGE: "lingua/show-cached-page",
+    DOCUMENT_READY: "lingua/document-ready",
   };
   const MAX_PAGE_CHARS = 60000;
 
@@ -358,13 +359,37 @@
     return text ? leading + text + trailing : String(translated || "");
   }
 
+  function matchInitialCapitalization(translated, source) {
+    // Inline elements such as links split a sentence into separate text
+    // nodes. Providers can then treat a lowercase mid-sentence fragment as a
+    // new sentence and capitalize it. Keep the returned wording intact, but
+    // carry the original node's initial letter case across when it is safe.
+    const sourceLetter = /\p{L}/u.exec(String(source || ""));
+    const translatedLetter = /\p{L}/u.exec(String(translated || ""));
+    if (!sourceLetter || !translatedLetter) return translated;
+
+    const sourceInitial = sourceLetter[0];
+    const translatedInitial = translatedLetter[0];
+    const sourceIsLowercase = sourceInitial === sourceInitial.toLocaleLowerCase()
+      && sourceInitial !== sourceInitial.toLocaleUpperCase();
+    const translatedIsUppercase = translatedInitial === translatedInitial.toLocaleUpperCase()
+      && translatedInitial !== translatedInitial.toLocaleLowerCase();
+    if (!sourceIsLowercase || !translatedIsUppercase) return translated;
+
+    const index = translatedLetter.index;
+    return translated.slice(0, index)
+      + translatedInitial.toLocaleLowerCase()
+      + translated.slice(index + translatedInitial.length);
+  }
+
   function applyPageTranslation(translations) {
     for (const item of translations || []) {
       const entry = pageSegments.get(String(item?.id));
       if (!entry?.node?.isConnected || typeof item?.text !== "string") continue;
       // Do not overwrite a text node changed by the page while Lingua was translating.
       if (entry.node.nodeValue !== entry.original) continue;
-      entry.translated = preserveSegmentWhitespace(item.text, entry.source) + entry.original.slice(entry.source.length);
+      const matchedCase = matchInitialCapitalization(item.text, entry.source);
+      entry.translated = preserveSegmentWhitespace(matchedCase, entry.source) + entry.original.slice(entry.source.length);
     }
     return swapPageView("translated").then((result) => ({ ...result, total: pageSegments.size }));
   }
@@ -401,5 +426,21 @@
       return true;
     }
     // Synchronous responses only, so no `return true`.
+  });
+
+  function announceDocumentReady() {
+    let navigationType = "navigate";
+    try {
+      navigationType = performance.getEntriesByType("navigation")[0]?.type || navigationType;
+    } catch (_) { /* Navigation Timing is unavailable on a small number of pages. */ }
+    chrome.runtime.sendMessage({ type: MSG.DOCUMENT_READY, url: location.href, navigationType }).catch(() => {});
+  }
+
+  // A history restore can resume this same content-script world from the
+  // back-forward cache, so notify the background on pageshow as well as on the
+  // initial document load.
+  announceDocumentReady();
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) announceDocumentReady();
   });
 })();
