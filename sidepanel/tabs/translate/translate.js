@@ -950,21 +950,11 @@ export default {
     bridge.watchActiveTab(async (tab) => {
       if (!tab) return;
       if (state.activeTabId && tab.id !== state.activeTabId) {
-        const previousUrl = state.lastPageId.includes("|")
-          ? state.lastPageId.slice(state.lastPageId.indexOf("|") + 1) : "";
-        if (previousUrl) {
-          bridge.restorePage({ id: state.activeTabId, url: previousUrl })
-            .catch((error) => console.error("[Lingua] couldn't restore the previous tab:", error));
-        }
         resetPageRead();
         state.lastPageId = "";
         state.pageState = null;
         state.pageView = "original";
         state.readState = null;
-        if (isUsablePageTab(tab)) {
-          try { await bridge.restorePage(tab); }
-          catch (error) { console.error("[Lingua] couldn't reset Full Page state for a new tab:", error); }
-        }
       }
       if (!state.active) return;
       if (state.mode === "page") {

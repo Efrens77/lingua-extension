@@ -4,9 +4,11 @@ import { LIMITS } from "./core/config.js";
 import { MSG } from "./core/messages.js";
 
 const PAGE_STATE_KEY = "translate.page-state";
+const PAGE_STATE_MAX_DOCUMENTS = 8;
 const runs = new Map(); // tab id -> AbortController
 const pageCache = new Map(); // current worker lifetime: tab + URL + source + target + text
 const pageViewCache = new Map(); // metadata for text mappings retained by the content script
+let pageStateWrites = Promise.resolve();
 // Keep batches within the free providers' safe per-request size.  Sending one
 // request per tiny text node made a normal 12k-character page issue dozens of
 // requests, which is especially prone to free-endpoint throttling.
@@ -258,20 +260,73 @@ async function getStates() {
   return (await chrome.storage.local.get(PAGE_STATE_KEY))[PAGE_STATE_KEY] ?? {};
 }
 
-async function getState(tabId) {
-  return (await getStates())[String(tabId)] ?? null;
+function documentKey(tabId, url) {
+  return `${tabId}\u0001${url || ""}`;
+}
+
+function isPageState(value) {
+  return Boolean(value && typeof value === "object" && typeof value.url === "string" && typeof value.view === "string");
+}
+
+function stateBucket(value) {
+  // Migrate the v0.4.0 one-state-per-tab format lazily. The v0.4.1 format
+  // retains several documents per tab so Back can restore the state the user
+  // left on an earlier page without affecting unrelated local storage.
+  if (isPageState(value)) return { [value.url]: value };
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(Object.entries(value).filter(([, state]) => isPageState(state)));
+}
+
+function clearCachedDocument(tabId, url) {
+  const prefix = `${tabId}\u0001${url || ""}\u0001`;
+  for (const key of pageCache.keys()) if (key.startsWith(prefix)) pageCache.delete(key);
+  pageViewCache.delete(documentKey(tabId, url));
+}
+
+function clearCachedTab(tabId) {
+  const prefix = `${tabId}\u0001`;
+  for (const key of pageCache.keys()) if (key.startsWith(prefix)) pageCache.delete(key);
+  for (const key of pageViewCache.keys()) if (key.startsWith(prefix)) pageViewCache.delete(key);
+}
+
+async function getState(tabId, url = "") {
+  await pageStateWrites;
+  const bucket = stateBucket((await getStates())[String(tabId)]);
+  if (url) return bucket[url] ?? null;
+  return Object.values(bucket).sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt))[0] ?? null;
 }
 
 async function saveState(tabId, state) {
-  const states = await getStates();
-  states[String(tabId)] = state;
-  await chrome.storage.local.set({ [PAGE_STATE_KEY]: states });
+  const operation = pageStateWrites.then(async () => {
+    const states = await getStates();
+    const bucket = stateBucket(states[String(tabId)]);
+    const next = { ...state, updatedAt: Date.now() };
+    bucket[next.url] = next;
+    const kept = Object.values(bucket)
+      .sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt))
+      .slice(0, PAGE_STATE_MAX_DOCUMENTS);
+    states[String(tabId)] = Object.fromEntries(kept.map((item) => [item.url, item]));
+    await chrome.storage.local.set({ [PAGE_STATE_KEY]: states });
+    return next;
+  });
+  pageStateWrites = operation.catch(() => {});
+  return operation;
 }
 
-async function clearState(tabId) {
-  const states = await getStates();
-  delete states[String(tabId)];
-  await chrome.storage.local.set({ [PAGE_STATE_KEY]: states });
+async function clearState(tabId, url = "") {
+  const operation = pageStateWrites.then(async () => {
+    const states = await getStates();
+    if (!url) delete states[String(tabId)];
+    else {
+      const bucket = stateBucket(states[String(tabId)]);
+      delete bucket[url];
+      if (Object.keys(bucket).length) states[String(tabId)] = bucket;
+      else delete states[String(tabId)];
+    }
+    await chrome.storage.local.set({ [PAGE_STATE_KEY]: states });
+  });
+  pageStateWrites = operation.catch(() => {});
+  return operation;
 }
 
 function publish(message) {
@@ -423,7 +478,7 @@ async function translatePage(tabId, to) {
       if (applied.connected === 0 && translations.length && attempt === 0) continue;
       if (applied.connected === 0 && translations.length) throw new Error("This page changed while it was being translated");
       const state = { url: tab.url, to, view: "translated", detectedFrom };
-      pageViewCache.set(tabId, state);
+      pageViewCache.set(documentKey(tabId, tab.url), state);
       await saveState(tabId, state);
       publish({ type: MSG.PAGE_STATE, tabId, state });
       return { ok: true, state };
@@ -460,12 +515,12 @@ async function restorePage(tabId) {
     // discard Lingua's state instead of reporting a misleading error.
     if (!isMissingTabError(error)) throw error;
     runs.delete(tabId);
-    pageViewCache.delete(tabId);
+    clearCachedTab(tabId);
     await clearState(tabId);
     return { ok: true, skipped: true };
   }
   const result = await sendToTab(tab, { type: MSG.RESTORE_PAGE_TEXT });
-  const previous = await getState(tabId);
+  const previous = await getState(tabId, tab.url);
   const state = { url: tab.url, view: "original" };
   if (previous?.to) state.to = previous.to;
   if (previous?.detectedFrom) state.detectedFrom = previous.detectedFrom;
@@ -482,7 +537,7 @@ async function setPageView(tabId, view) {
   // Checking a non-existent field forced an unnecessary full retranslation
   // whenever the side panel fell through to this path.
   if (!result?.ok || (!result.cached && !result.connected)) return { ok: false, reason: "unavailable" };
-  const previous = await getState(tabId);
+  const previous = await getState(tabId, tab.url);
   const state = { ...previous, url: tab.url, view: "translated" };
   await saveState(tabId, state);
   publish({ type: MSG.PAGE_STATE, tabId, state });
@@ -493,9 +548,9 @@ async function showCachedPage(tabId, to) {
   const tab = await chrome.tabs.get(tabId);
   const result = await sendToTab(tab, { type: MSG.SHOW_CACHED_PAGE });
   if (!result?.ok || !result.cached) return { ok: false, cached: false, reason: result?.reason || "unavailable" };
-  const prior = pageViewCache.get(tabId) || await getState(tabId);
+  const prior = pageViewCache.get(documentKey(tabId, tab.url)) || await getState(tabId, tab.url);
   const state = { url: tab.url, to: to || prior?.to, view: "translated", detectedFrom: prior?.detectedFrom };
-  pageViewCache.set(tabId, state);
+  pageViewCache.set(documentKey(tabId, tab.url), state);
   await saveState(tabId, state);
   publish({ type: MSG.PAGE_STATE, tabId, state });
   return { ok: true, cached: true, state };
@@ -551,7 +606,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       sendResponse({ ok: false, reason: "restricted" });
       return;
     }
-    getState(msg.tabId).then(
+    chrome.tabs.get(msg.tabId).then(
+      (tab) => getState(msg.tabId, tab.url),
+    ).then(
       (state) => sendResponse({ ok: true, state }),
       (err) => {
         console.error("[Lingua] page state lookup failed:", err);
@@ -559,6 +616,35 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
     );
     return true;
+  }
+  if (msg?.type === MSG.DOCUMENT_READY) {
+    const tab = _sender.tab;
+    const url = typeof msg.url === "string" ? msg.url : tab?.url;
+    if (!tab?.id || !url || tab.url !== url) return;
+    (async () => {
+      if (msg.navigationType === "reload") {
+        runs.get(tab.id)?.abort();
+        clearCachedDocument(tab.id, url);
+        await clearState(tab.id, url);
+        publish({ type: MSG.PAGE_STATE, tabId: tab.id, state: { url, view: "original" } });
+        return;
+      }
+
+      const state = await getState(tab.id, url);
+      if (state?.view !== "translated") return;
+      const cached = await sendToTab(tab, { type: MSG.SHOW_CACHED_PAGE });
+      if (cached?.ok && cached.cached) {
+        pageViewCache.set(documentKey(tab.id, url), state);
+        publish({ type: MSG.PAGE_STATE, tabId: tab.id, state });
+        return;
+      }
+
+      // A Back navigation may create a fresh document instead of restoring it
+      // from Chrome's back-forward cache. Rebuild it automatically; in the
+      // common case the per-document text cache avoids another provider call.
+      await translatePage(tab.id, state.to);
+    })().catch((err) => console.error("[Lingua] couldn't restore page translation:", err));
+    return;
   }
   if (msg?.type === MSG.READ_ALOUD_COMMAND) {
     readAloudCommand(msg.command).then(sendResponse, (err) => {
@@ -576,10 +662,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (info.status !== "loading") return;
   readAloudCommand({ action: "reset", tabId }).catch(() => {});
-  // A reload or navigation starts a new document. Keep target-language preference
-  // in the side panel, but never carry translated-page or narration state over.
-  clearState(tabId).catch((err) => console.error("[Lingua] couldn't clear page state on navigation:", err));
-  pageViewCache.delete(tabId);
+  // Read Aloud belongs to the outgoing document. Translation state is retained
+  // until the replacement document tells us whether it is a reload, a new URL,
+  // or a history restore.
 });
 
 // Narration is tied to the page the user started it from. Leaving that tab is
@@ -592,7 +677,7 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   runs.get(tabId)?.abort();
   runs.delete(tabId);
-  pageViewCache.delete(tabId);
+  clearCachedTab(tabId);
   if (narration?.tabId === tabId) stopNarration({ reset: true });
   clearState(tabId).catch(() => {});
 });
