@@ -5,6 +5,14 @@
 - Renamed the extension from **Lingua** to **PolyLingo** across the extension interface and documentation.
 - Replaced the extension icon with the new friendly speech-globe icon in all required Chrome sizes.
 
+# Lingua v0.4.1 (Alpha)
+
+## Updated in 0.4.1
+
+- Fixed the Settings interface-language selector so its language options are displayed in the active interface language instead of always appearing in English.
+- Fixed Full Page Translation capitalization for text inside inline links and similar embedded elements, so mid-sentence text retains the original writing convention.
+- Full Page Translation now preserves each document's selected Original/Translated view when switching browser tabs or returning with Back. Reloading the document still resets that translation state.
+
 # Lingua v0.4 (Alpha)
 
 ## New in 0.4
