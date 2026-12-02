@@ -378,7 +378,7 @@ export default {
       const area = document.createElement("textarea"); area.id = "learn-definition-editor"; area.dataset.definitionEditor = ""; area.value = editor.draft; area.disabled = editor.saving; area.addEventListener("input", () => { editor.draft = area.value; });
       const actions = document.createElement("div"); actions.className = "learn-definition-editor-actions";
       const save = document.createElement("button"); save.type = "button"; save.textContent = t("learnSaveChanges"); save.disabled = editor.saving; save.addEventListener("click", saveDefinitionEditor);
-      const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = t("learnCancel"); cancel.disabled = editor.saving; cancel.addEventListener("click", () => { state.editor = null; state.feedback = t("learnDefinitionEditCancelled"); renderContent(); });
+      const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = t("learnCancel"); cancel.disabled = editor.saving; cancel.addEventListener("click", () => { state.editor = null; renderContent(); });
       actions.append(save, cancel); wrap.append(label, area, actions);
       if (editor.pendingAction) {
         const confirm = document.createElement("div"); confirm.className = "learn-editor-confirmation";
