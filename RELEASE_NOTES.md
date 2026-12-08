@@ -4,6 +4,8 @@
 
 - Renamed the extension from **Lingua** to **PolyLingo** across the extension interface and documentation.
 - Replaced the extension icon with the new friendly speech-globe icon in all required Chrome sizes.
+- Vocabulary flashcards now let you select the dictionary senses included in a card directly from Define: selected definition numbers are emphasized, and clicking a number adds or removes that sense without overwriting manual card wording.
+- Restore original is now shown only for a genuinely customized flashcard. It restores the default first definition for each part of speech together with any additional definitions the user selected.
 
 # Lingua v0.4.1 (Alpha)
 

@@ -318,11 +318,22 @@ export default {
       return formatVocabularySummary(record, values.map((item) => item.definition));
     }
     function cardDefinition(record) {
-      return String(record.editableDefinition || "").trim() || vocabularySummary(record);
+      return hasCustomDefinition(record) ? String(record.editableDefinition || "").trim() : vocabularySummary(record);
+    }
+    const definitionKey = (item) => String(item?.key || `${item?.entryIndex}:${item?.senseIndex}`);
+    const normalizedDefinition = (value) => String(value || "").trim().replace(/\s+/g, " ");
+    function hasCustomDefinition(record) {
+      return Boolean(record.definitionCustomized) || Boolean(String(record.editableDefinition || "").trim());
     }
     function startDefinitionEditor(record) {
       stopFlashAudio();
-      state.editor = { recordId: record.id, initial: String(record.editableDefinition || "").trim() || vocabularySummary(record), draft: String(record.editableDefinition || "").trim() || vocabularySummary(record), saving: false, token: 0, pendingAction: "" };
+      const generated = vocabularySummary(record);
+      const initial = String(record.editableDefinition || "").trim() || generated;
+      const lines = String(generated).split("\n");
+      state.editor = {
+        recordId: record.id, initial, generated, draft: initial, saving: false, token: 0, pendingAction: "",
+        summaryItems: (record.flashcardSummary || []).map((item, index) => ({ key: definitionKey(item), text: lines[index] || "" })),
+      };
       renderContent();
       requestAnimationFrame(() => root.querySelector("[data-definition-editor]")?.focus());
     }
@@ -332,7 +343,22 @@ export default {
       const token = ++editor.token;
       editor.saving = true; renderContent();
       try {
-        const updated = await learn.updateVocabularyEditableDefinition(record.id, editor.draft);
+        const draft = String(editor.draft || "").trim();
+        // A card is no longer customized when its saved text matches the
+        // generated set of selected dictionary senses, even if the user
+        // originally started editing from a previous custom version.
+        const definitionCustomized = normalizedDefinition(draft) !== normalizedDefinition(editor.generated);
+        const editableDefinition = definitionCustomized ? draft : "";
+        const manualDefinitionRefs = definitionCustomized
+          ? editor.summaryItems.filter((item) => item.text && draft.split("\n").some((line) => normalizedDefinition(line) === normalizedDefinition(item.text))).map((item) => item.key)
+          : [];
+        const updated = await learn.updateVocabularyFlashcardState(record.id, {
+          flashcardSummary: record.flashcardSummary,
+          summaryLanguage: record.summaryLanguage,
+          editableDefinition,
+          definitionCustomized,
+          manualDefinitionRefs,
+        });
         if (state.editor !== editor || editor.token !== token) return;
         if (!updated) throw new Error("Record is unavailable");
         state.study.records.set(updated.id, updated);
@@ -346,12 +372,18 @@ export default {
       renderContent();
     }
     async function restoreVocabularySummary(record) {
-      if (state.editMutation || !String(record.editableDefinition || "").trim()) return;
+      if (state.editMutation || !hasCustomDefinition(record)) return;
       stopFlashAudio();
       const mutation = { recordId: record.id, token: Date.now() };
       state.editMutation = mutation; renderContent();
       try {
-        const updated = await learn.updateVocabularyEditableDefinition(record.id, "");
+        const updated = await learn.updateVocabularyFlashcardState(record.id, {
+          flashcardSummary: record.flashcardSummary,
+          summaryLanguage: record.summaryLanguage,
+          editableDefinition: "",
+          definitionCustomized: false,
+          manualDefinitionRefs: [],
+        });
         if (state.editMutation !== mutation) return;
         if (!updated) throw new Error("Record is unavailable");
         state.study.records.set(updated.id, updated);
@@ -435,7 +467,7 @@ export default {
         else {
           const seeFull = document.createElement("button"); seeFull.type = "button"; seeFull.textContent = t("learnSeeFullDefinition"); seeFull.disabled = Boolean(state.editMutation); seeFull.addEventListener("click", openFullDefinition);
           actions.append(seeFull);
-          if (String(record.editableDefinition || "").trim()) {
+          if (hasCustomDefinition(record)) {
             const restore = document.createElement("button"); restore.type = "button"; restore.textContent = t("learnRestoreSummary"); restore.disabled = Boolean(state.editMutation); restore.addEventListener("click", () => restoreVocabularySummary(record)); actions.append(restore);
           }
         }

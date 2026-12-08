@@ -71,7 +71,8 @@ export default {
       active: false, word: saved.word || "", pageLang: saved.pageLang || "", sourceLanguage: saved.sourceLanguage || "",
       result: saved.result || null, request: 0, manual: Boolean(saved.manual), audio: null, pageAudioActive: false, pageAudioStatus: "idle", pageAudioTabId: null,
       message: saved.message || "", definitionReady: Boolean(saved.result),
-      save: { identity: "", recordId: "", status: "hidden", lookupToken: 0, mutationToken: 0 },
+      save: { identity: "", recordId: "", record: null, status: "hidden", lookupToken: 0, mutationToken: 0 },
+      flashcardMutation: null,
     };
 
     const t = (key) => i18n.t(key);
@@ -107,6 +108,7 @@ export default {
       state.save.mutationToken++;
       state.save.identity = "";
       state.save.recordId = "";
+      state.save.record = null;
       state.save.status = "hidden";
       el.saveStatus.textContent = "";
       el.saveStatus.dataset.kind = "";
@@ -147,12 +149,14 @@ export default {
       const lookupToken = ++state.save.lookupToken;
       state.save.identity = identity;
       state.save.recordId = "";
+      state.save.record = null;
       state.save.status = "checking";
       renderSaveControl();
       try {
         const record = await learn.findSavedVocabulary(identity);
         if (lookupToken !== state.save.lookupToken || state.save.identity !== identity) return;
         state.save.recordId = record?.id || "";
+        state.save.record = record || null;
         state.save.status = record ? "saved" : "unsaved";
       } catch {
         if (lookupToken !== state.save.lookupToken || state.save.identity !== identity) return;
@@ -161,6 +165,7 @@ export default {
         el.saveStatus.dataset.kind = "error";
       }
       renderSaveControl();
+      if (state.result) renderDefinitionEntries(state.result);
     }
 
     function showSaveStatus(message, kind = "") {
@@ -207,6 +212,139 @@ export default {
       el.language.replaceChildren();
     }
 
+    const flashcardDefinitionKey = (entryIndex, senseIndex) => `${entryIndex}:${senseIndex}`;
+    function flashcardPartAbbreviation(part) {
+      const abbreviations = {
+        en: { noun: "n", verb: "v", adjective: "adj", adverb: "adv", pronoun: "pron", preposition: "prep", conjunction: "conj", interjection: "interj", determiner: "det", article: "art", numeral: "num", properNoun: "prop.n" },
+        es: { noun: "s.", verb: "v.", adjective: "adj.", adverb: "adv.", pronoun: "pron.", preposition: "prep.", conjunction: "conj.", interjection: "interj.", determiner: "det.", article: "art.", numeral: "num.", properNoun: "n.p." },
+        fr: { noun: "n.", verb: "v.", adjective: "adj.", adverb: "adv.", pronoun: "pron.", preposition: "prép.", conjunction: "conj.", interjection: "interj.", determiner: "dét.", article: "art.", numeral: "num.", properNoun: "n.pr." },
+        de: { noun: "Subst.", verb: "Verb", adjective: "Adj.", adverb: "Adv.", pronoun: "Pron.", preposition: "Präp.", conjunction: "Konj.", interjection: "Interj.", determiner: "Det.", article: "Art.", numeral: "Num.", properNoun: "Eigenn." },
+        pt: { noun: "s.", verb: "v.", adjective: "adj.", adverb: "adv.", pronoun: "pron.", preposition: "prep.", conjunction: "conj.", interjection: "interj.", determiner: "det.", article: "art.", numeral: "num.", properNoun: "n.p." },
+        zh: { noun: "名", verb: "动", adjective: "形", adverb: "副", pronoun: "代", preposition: "介", conjunction: "连", interjection: "叹", determiner: "限定", article: "冠", numeral: "数", properNoun: "专名" },
+        ja: { noun: "名", verb: "動", adjective: "形", adverb: "副", pronoun: "代", preposition: "前", conjunction: "接", interjection: "感", determiner: "限定", article: "冠", numeral: "数", properNoun: "固有名" },
+        ko: { noun: "명", verb: "동", adjective: "형", adverb: "부", pronoun: "대", preposition: "전", conjunction: "접", interjection: "감", determiner: "한정", article: "관", numeral: "수", properNoun: "고유명" },
+      };
+      return abbreviations[i18n.resolvedLocale]?.[part] || abbreviations.en[part] || part;
+    }
+    function flashcardLine(entry, sense) {
+      return `(${flashcardPartAbbreviation(entry.partOfSpeech)}) ${sense.definition}`;
+    }
+    function summaryLines(record, result) {
+      const entries = Array.isArray(result?.entries) ? result.entries : [];
+      return (record?.flashcardSummary || []).map((item) => {
+        const entry = entries[item.entryIndex];
+        const sense = entry?.senses?.[item.senseIndex];
+        return {
+          ...item,
+          definition: entry && sense ? sense.definition : item.definition,
+          key: String(item.key || flashcardDefinitionKey(item.entryIndex, item.senseIndex)),
+          line: entry && sense ? flashcardLine(entry, sense) : `(${flashcardPartAbbreviation(item.partOfSpeech)}) ${item.definition}`,
+        };
+      });
+    }
+    function usedFlashcardKeys(record, result) {
+      if (!record) return new Set();
+      if (record.definitionCustomized || String(record.editableDefinition || "").trim()) return new Set(record.manualDefinitionRefs || []);
+      return new Set(summaryLines(record, result).map((item) => item.key));
+    }
+    function defaultFlashcardKeys(result) {
+      const seen = new Set();
+      const keys = new Set();
+      for (const [entryIndex, entry] of (result?.entries || []).entries()) {
+        if (seen.has(entry.partOfSpeech)) continue;
+        const senseIndex = (entry.senses || []).findIndex((sense) => String(sense?.definition || "").trim());
+        if (senseIndex < 0) continue;
+        seen.add(entry.partOfSpeech);
+        keys.add(flashcardDefinitionKey(entryIndex, senseIndex));
+      }
+      return keys;
+    }
+    async function toggleFlashcardDefinition(entryIndex, senseIndex) {
+      const record = state.save.record;
+      const entry = state.result?.entries?.[entryIndex];
+      const sense = entry?.senses?.[senseIndex];
+      if (!record || !entry || !sense || state.flashcardMutation) return;
+      const key = flashcardDefinitionKey(entryIndex, senseIndex);
+      const currentSummary = summaryLines(record, state.result);
+      const currentKeys = new Set(currentSummary.map((item) => item.key));
+      const used = usedFlashcardKeys(record, state.result);
+      const wasUsed = used.has(key);
+      const existing = currentSummary.find((item) => item.key === key);
+      let flashcardSummary = currentSummary.map(({ line, ...item }) => item);
+      let editableDefinition = String(record.editableDefinition || "").trim();
+      let definitionCustomized = Boolean(record.definitionCustomized) || Boolean(editableDefinition);
+      let manualDefinitionRefs = [...used];
+      if (wasUsed) {
+        if (!definitionCustomized && !defaultFlashcardKeys(state.result).has(key)) {
+          flashcardSummary = flashcardSummary.filter((item) => String(item.key || flashcardDefinitionKey(item.entryIndex, item.senseIndex)) !== key);
+        } else if (!definitionCustomized) {
+          editableDefinition = currentSummary.filter((item) => item.key !== key).map((item) => item.line).join("\n");
+          definitionCustomized = true;
+        }
+        else editableDefinition = editableDefinition.split("\n").filter((line) => line.trim() !== existing?.line?.trim()).join("\n").trim();
+        manualDefinitionRefs = manualDefinitionRefs.filter((value) => value !== key);
+        // Default first senses are always preserved for Restore original. Extra
+        // senses are genuinely toggled off when their number is clicked.
+        const isDefault = defaultFlashcardKeys(state.result).has(key);
+        if (definitionCustomized && !isDefault) flashcardSummary = flashcardSummary.filter((item) => String(item.key || flashcardDefinitionKey(item.entryIndex, item.senseIndex)) !== key);
+      } else {
+        const line = flashcardLine(entry, sense);
+        if (definitionCustomized) {
+          editableDefinition = [editableDefinition, line].filter(Boolean).join("\n");
+          manualDefinitionRefs = [...new Set([...manualDefinitionRefs, key])];
+        }
+        if (!currentKeys.has(key)) flashcardSummary.push({ partOfSpeech: entry.partOfSpeech, definition: sense.definition, entryIndex, senseIndex, key });
+      }
+      const mutation = { id: record.id, token: Date.now() };
+      state.flashcardMutation = mutation;
+      renderDefinitionEntries(state.result);
+      try {
+        const updated = await learn.updateVocabularyFlashcardState(record.id, { flashcardSummary, summaryLanguage: i18n.resolvedLocale, editableDefinition, definitionCustomized, manualDefinitionRefs });
+        if (state.flashcardMutation !== mutation) return;
+        if (!updated) throw new Error("Record is unavailable");
+        state.save.record = updated;
+        state.save.recordId = updated.id;
+      } catch {
+        if (state.flashcardMutation === mutation) showSaveStatus(t("vocabularySaveUnavailable"), "error");
+      }
+      if (state.flashcardMutation === mutation) state.flashcardMutation = null;
+      renderDefinitionEntries(state.result);
+    }
+    function renderDefinitionEntries(result) {
+      const record = state.save.status === "saved" ? state.save.record : null;
+      const usedKeys = usedFlashcardKeys(record, result);
+      el.entries.replaceChildren();
+      for (const [entryIndex, entry] of (result.entries || []).entries()) {
+        const section = document.createElement("section");
+        section.className = "definition-entry";
+        const part = document.createElement("h3");
+        part.textContent = t(entry.partOfSpeech);
+        const list = document.createElement("ol");
+        for (const [senseIndex, sense] of (entry.senses || []).entries()) {
+          const item = document.createElement("li");
+          const key = flashcardDefinitionKey(entryIndex, senseIndex);
+          if (record) {
+            const number = document.createElement("button");
+            number.type = "button"; number.className = "definition-sense-toggle";
+            const selected = usedKeys.has(key);
+            number.classList.toggle("is-selected", selected); number.setAttribute("aria-pressed", String(selected));
+            number.setAttribute("aria-label", `${t("definition")} ${senseIndex + 1}`); number.title = number.getAttribute("aria-label");
+            number.textContent = `${senseIndex + 1}.`; number.disabled = Boolean(state.flashcardMutation);
+            number.addEventListener("click", () => toggleFlashcardDefinition(entryIndex, senseIndex)); item.append(number);
+          } else item.append(`${senseIndex + 1}. `);
+          const body = document.createElement("div"); body.className = "definition-sense-body"; body.append(sense.definition);
+          if (sense.example) {
+            const example = document.createElement("p"); example.className = "definition-example"; example.textContent = "“" + sense.example + "”"; body.append(example);
+            if (sense.exampleTranslation) {
+              const translated = document.createElement("p"); translated.className = "definition-example-translation"; translated.textContent = "“" + sense.exampleTranslation + "”"; body.append(translated);
+            }
+          }
+          item.append(body); list.append(item);
+        }
+        section.append(part, list); el.entries.append(section);
+      }
+    }
+
     function showLanguageChoice(languages) {
       el.language.replaceChildren();
       const placeholder = document.createElement("option");
@@ -238,33 +376,7 @@ export default {
       el.pronounce.setAttribute("aria-label", t("pronouncePlay") + ": " + result.word);
       updatePronunciationAvailability();
       renderSaveControl();
-      el.entries.replaceChildren();
-      for (const entry of result.entries) {
-        const section = document.createElement("section");
-        section.className = "definition-entry";
-        const part = document.createElement("h3");
-        part.textContent = t(entry.partOfSpeech);
-        const list = document.createElement("ol");
-        for (const sense of entry.senses) {
-          const item = document.createElement("li");
-          item.append(sense.definition);
-          if (sense.example) {
-            const example = document.createElement("p");
-            example.className = "definition-example";
-            example.textContent = "“" + sense.example + "”";
-            item.append(example);
-            if (sense.exampleTranslation) {
-              const translated = document.createElement("p");
-              translated.className = "definition-example-translation";
-              translated.textContent = "“" + sense.exampleTranslation + "”";
-              item.append(translated);
-            }
-          }
-          list.append(item);
-        }
-        section.append(part, list);
-        el.entries.append(section);
-      }
+      renderDefinitionEntries(result);
       el.synonyms.replaceChildren();
       el.synonymSection.hidden = !result.synonyms?.length;
       if (result.synonyms?.length) {
@@ -649,6 +761,7 @@ export default {
           : await learn.addSavedVocabulary(snapshot);
         if (mutationToken !== state.save.mutationToken || state.save.identity !== identity) return;
         state.save.recordId = wasSaved ? "" : record.id;
+        state.save.record = wasSaved ? null : record;
         state.save.status = wasSaved ? "unsaved" : "saved";
         showSaveStatus(t(wasSaved ? "vocabularyUnsaved" : "vocabularySaved"));
       } catch {
@@ -657,6 +770,7 @@ export default {
         showSaveStatus(t("vocabularySaveUnavailable"), "error");
       }
       renderSaveControl();
+      if (state.result) renderDefinitionEntries(state.result);
     });
     window.addEventListener("lingua-page-audio-start", stopPronunciation);
     window.addEventListener("lingua-side-audio-start", (event) => {
@@ -680,14 +794,14 @@ export default {
         refreshSaveState();
       });
     }
-    document.addEventListener("selectionchange", () => {
+    // Selecting text in a definition must remain available for copying. A
+    // deliberate double-click on a single word starts the next lookup instead.
+    document.addEventListener("dblclick", (event) => {
       if (!state.active) return;
-      const selection = document.getSelection();
-      const anchor = selection?.anchorNode?.nodeType === Node.TEXT_NODE
-        ? selection.anchorNode.parentElement : selection?.anchorNode;
-      if (!anchor?.closest?.(".definition-word,.definition-gloss,.definition-entry li,.definition-example,.definition-example-translation")) return;
-      const selected = selection?.toString().trim() || "";
-      if (normalizeWord(selected)) lookup(selected, "", { manual: true });
+      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      if (!target?.closest?.(".definition-gloss,.definition-equivalent,.definition-entry li,.definition-example,.definition-example-translation")) return;
+      const selected = normalizeWord(document.getSelection()?.toString());
+      if (selected) lookup(selected, "", { manual: true });
     });
     i18n.subscribe(() => {
       localizeStatic();
