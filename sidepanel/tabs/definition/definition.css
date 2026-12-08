@@ -31,8 +31,14 @@
 .definition-equivalent { margin: 8px 0 0; color: var(--text-2); font-size: .8125rem; }
 .definition-entry { margin-top: 16px; }
 .definition-entry h3 { margin: 0 0 6px; color: var(--teal-strong); font-size: 1rem; }
-.definition-entry ol { margin: 0; padding-left: 1.4rem; }
+.definition-entry ol { margin: 0; padding-left: 0; list-style: none; }
+.definition-entry li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .35rem; }
 .definition-entry li + li { margin-top: 5px; }
+.definition-sense-toggle { align-self: start; min-width: 1.45rem; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; text-align: right; cursor: pointer; }
+.definition-sense-toggle:hover:not(:disabled), .definition-sense-toggle:focus-visible { color: var(--teal-strong); text-decoration: underline; }
+.definition-sense-toggle.is-selected { color: var(--teal-strong); font-weight: 800; }
+.definition-sense-toggle:disabled { cursor: wait; opacity: .65; }
+.definition-sense-body { min-width: 0; }
 .definition-synonym-section { margin-top: 18px; }
 .definition-synonym-section h3 { margin: 0 0 6px; color: var(--teal-strong); font-size: 1rem; }
 .definition-synonyms { display: flex; flex-wrap: wrap; gap: 6px; }
